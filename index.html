@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Travel planner</title>
+<meta name="claude:search" content="A travel planning workspace in the style of a Notion database. Trips and their flights, stays, activities and meals are kept in a table, plotted on a world map that zooms into each country, and laid out on a monthly calendar. It imports a CSV exported from Notion.">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#fbfbfa"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfbfa,#161615);--ink:light-dark(#2f2f2d,#e6e4df);--mute:light-dark(#8b8a85,#8f8d87);--line:light-dark(#ebe9e5,#2b2a28);--panel:light-dark(#f4f3f0,#1e1e1c);--blue:light-dark(#5f6f7e,#9aaab8);--blue2:light-dark(#eceff2,#24292e);--coral:light-dark(#a8705f,#c99383);--sea:light-dark(#f1f1ee,#1a1a19);--land:light-dark(#fdfdfc,#232321);--been:light-dark(#5f86b3,#6f93bd);--plan:light-dark(#efc3a8,#8a5a44);--border:light-dark(#dddbd5,#3a3936)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:inherit;font-weight:600;line-height:1.2;margin:0;letter-spacing:-.01em}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:8px 12px;min-height:40px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+input,select,textarea{font-size:16px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 10px;min-height:40px;width:100%}
+.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.scroll{overflow-x:auto}
+.view{max-width:1400px;margin:auto;padding:14px 20px 40px}.view[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding:20px 20px 0;border-bottom:1px solid var(--line)}
+.hrow{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center;max-width:1400px;margin:auto}
+header h1{font-size:20px;margin-right:auto}
+header select,header input{width:auto;background:var(--bg)}
+header .hb{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:500}
+header .hg{color:var(--ink)}
+nav{display:flex;gap:20px;max-width:1400px;margin:14px auto 0}
+nav a{color:var(--mute);text-decoration:none;padding:8px 0 10px;border-bottom:2px solid transparent;font-weight:500;font-size:15px}
+nav a.on{color:var(--ink);border-color:var(--ink)}
+.types{display:flex;flex-wrap:wrap;gap:6px;max-width:1400px;margin:0 auto;padding:12px 20px 0}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:6px;color:var(--mute);padding:4px 12px;min-height:34px;font-size:14px}
+.chip i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.chip.off{opacity:.45}
+#status{font-size:13px;color:var(--mute);margin-left:auto;align-self:center}
+main{max-width:1400px;margin:auto;padding:14px 20px 40px}
+</style>
+<header>
+ <div class="hrow">
+  <h1>Travel planner</h1>
+  <select id="tripSel" aria-label="Trip"></select>
+  <input id="q" type="search" placeholder="Search" aria-label="Search" style="max-width:200px">
+  <button class="hg" id="impBtn">Import</button><button class="hg" id="bkBtn" hidden>Back up</button>
+  <button class="hg" id="tripBtn">New trip</button>
+  <button class="hb" id="addBtn">New item</button>
+ </div>
+ <nav><a href="#table" data-v="table">Table</a><a href="#map" data-v="map">Map</a><a href="#calendar" data-v="calendar">Calendar</a></nav>
+</header>
+<div class="types" id="types"></div>
+
+<style>
+.trip{margin:10px 0 28px}
+.thead{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+.thead h2{font-size:19px}
+.thead .meta{color:var(--mute);font-size:14px}
+.thead .nl{margin-left:auto;font-size:14px;color:var(--blue)}.thead .nl+button{margin-left:0}.tbar{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 14px}.tbar button{min-height:36px;padding:4px 12px;font-size:14px}
+.thead .tog{margin-left:-6px}
+.tog{border:0;background:transparent;min-height:36px;width:32px;padding:0;align-self:center;margin-right:-4px}
+.tog::before{content:"";display:inline-block;width:8px;height:8px;border-right:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:rotate(45deg) translate(-2px,-2px);transition:transform .15s}
+.trip.shut .tog::before{transform:rotate(-45deg)}
+.thead h2{cursor:pointer}
+.trip.shut{margin:0}.trip.shut .thead{border-bottom-width:1px;border-color:var(--line);padding:6px 0}.trip.shut .thead h2{font-size:16px;font-weight:500}
+.divider{font-size:15px;font-family:Inter,system-ui,sans-serif;color:var(--mute);margin:34px 0 4px;font-weight:600}
+.tdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:10px;vertical-align:2px}
+.tnote{color:var(--mute);font-size:14px;margin:8px 0 0;max-width:80ch}
+.thead button{margin-left:auto;min-height:34px;padding:4px 10px;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-weight:500;color:var(--mute);font-size:13px;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr{cursor:pointer}tbody tr:hover{background:var(--panel)}
+td.nm{font-weight:600}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:2px 9px;border-radius:6px;background:var(--panel);white-space:nowrap}
+.tag i{width:8px;height:8px;border-radius:50%}
+.tag{background:transparent!important;border:1px solid var(--line);color:var(--mute)}.st-Booked{color:light-dark(#3f7a55,#8fc4a0)!important;border-color:light-dark(#bcd6c4,#3f5a48)!important}.st-Idea{color:var(--mute)!important}.st-Planned{color:light-dark(#9a6b14,#d9b26a)!important;border-color:light-dark(#e6d3a8,#5a4a28)!important}
+.nogeo{color:var(--coral);font-size:12px}
+.addrow{border:1px dashed var(--line);background:transparent;color:var(--mute);width:100%;margin-top:6px;text-align:left}
+.empty{padding:60px 20px;text-align:center;color:var(--mute)}
+.empty h2{color:var(--ink);font-size:30px;margin-bottom:8px}
+@media(max-width:700px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<section id="v-table" class="view"><div class="empty">Loading your trips…</div></section>
+
+<style>
+#v-map{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px}
+@media(max-width:860px){#v-map{grid-template-columns:minmax(0,1fr)}}
+.modebar{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:3px;margin-bottom:10px;gap:2px}
+.modebar button{border:0;min-height:36px;padding:4px 14px;font-size:14px;background:transparent;color:var(--mute)}
+.modebar button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.mapbox{position:relative;border-radius:14px;overflow:hidden;background:var(--sea);height:min(68vh,640px);min-height:380px}
+#map{width:100%;height:100%;display:block;touch-action:none}
+.sphere{fill:var(--sea)}
+.country,.state{fill:var(--land);stroke:var(--border);stroke-width:.5px;vector-effect:non-scaling-stroke;cursor:pointer}
+.state{stroke-width:.35px}
+.been{fill:var(--been)}.plan{fill:var(--plan)}
+.country.sel{stroke:var(--ink);stroke-width:1.2px}
+.country:hover,.state:hover{filter:brightness(.93)}
+.route{fill:none;stroke-width:2.5px;stroke-dasharray:6 4;vector-effect:non-scaling-stroke;opacity:.85}
+.pin{cursor:pointer}.pin circle{stroke:#fff}.pin .cnt{fill:var(--bg);font-weight:700;stroke:none}
+.pin .lb{font-weight:600;paint-order:stroke;stroke:var(--bg);fill:var(--ink);pointer-events:none}
+.mapctl{position:absolute;top:12px;left:12px;display:flex;gap:6px;flex-wrap:wrap}
+.mapctl button{min-height:36px;padding:4px 12px;font-size:14px;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.picking{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:999px;font-size:14px}
+.side h2{font-size:20px;margin-bottom:4px}
+.side h3{font:600 13px/1.4 Inter,system-ui,sans-serif;color:var(--mute);margin:18px 0 6px}
+.side .sub{color:var(--mute);font-size:14px;margin-bottom:12px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.stats div{background:var(--panel);border-radius:12px;padding:12px 14px}
+.stats b{display:block;font:500 34px/1 Inter,system-ui,sans-serif;color:var(--ink);letter-spacing:-.02em}
+.stats span{font-size:13px;color:var(--mute)}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--mute)}
+.legend span{display:flex;align-items:center;gap:6px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}.sw.been{background:var(--been)}.sw.plan{background:var(--plan)}
+.clist{display:grid;gap:6px}
+.citem{display:flex;justify-content:space-between;align-items:baseline;gap:8px;text-align:left;width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px;background:var(--bg)}
+.citem b{font-weight:600;white-space:nowrap}
+.citem span{font-size:12px;flex:none;max-width:60%;color:var(--mute);text-align:right}
+.citem.pl b{color:var(--mute)}
+.stop{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;text-align:left;width:100%;align-items:start}
+.stop .d{font-size:12px;color:var(--mute);grid-column:2}
+.stop i{width:10px;height:10px;border-radius:50%;margin-top:7px;grid-row:span 2}
+</style>
+<section id="v-map" class="view" hidden>
+ <div><div class="modebar" role="group" aria-label="Map mode"><button data-m="been">Where I've been</button><button data-m="routes">Plan routes</button></div>
+ <div class="mapbox"><svg id="map" role="img" aria-label="Map of trip stops"></svg>
+  <div class="mapctl"><button id="worldBtn">World</button><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
+  <div class="picking" id="pickMsg" hidden>Click the map to place this item · <u id="pickCancel">cancel</u></div>
+ </div>
+ </div>
+ <aside class="side" id="side"></aside>
+</section>
+
+<style>
+.calbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
+.calbar h2{font-size:20px;margin-right:auto}
+.calbar button{min-height:36px;padding:4px 12px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.dow{font-size:12px;color:var(--mute);padding:6px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.day{min-height:118px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:4px 0 6px;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+.day.out{background:var(--panel)}.day.out .n{opacity:.45}
+.day .n{font-size:13px;padding:0 6px;color:var(--mute)}
+.day.today .n{color:var(--bg);background:var(--ink);border-radius:999px;width:24px;height:24px;display:grid;place-items:center;margin-left:4px;padding:0}
+.band{height:18px;font-size:11px;font-weight:500;color:var(--ink);opacity:.9;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:18px}
+.ev{font-size:12px;margin:0 4px;padding:2px 6px;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:3px solid;background:var(--panel)}
+.ev.cont{margin-left:0;border-radius:0 5px 5px 0}
+.more{font-size:12px;color:var(--mute);padding:0 8px}
+@media(max-width:700px){.day{min-height:80px}.ev{font-size:10px;padding:1px 3px}.band{font-size:9px}}
+</style>
+<section id="v-calendar" class="view" hidden></section>
+
+<style>
+.ov{position:fixed;inset:0;background:rgba(10,14,24,.45);display:flex;justify-content:flex-end;z-index:20}
+.ov[hidden]{display:none}
+.drawer{background:var(--bg);width:min(480px,100%);height:100%;overflow:auto;padding:20px;box-shadow:-8px 0 30px rgba(0,0,0,.2)}
+.drawer h2{font-size:24px;margin-bottom:14px}
+.f{display:grid;gap:4px;margin-bottom:12px}
+.f label{font-size:13px;color:var(--mute)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.acts .del{margin-left:auto;color:var(--coral)}
+.ac{position:relative}
+.acl{position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--bg);border:1px solid var(--line);border-radius:8px;max-height:240px;overflow:auto;box-shadow:0 8px 20px rgba(0,0,0,.15)}
+.acl button{display:block;width:100%;text-align:left;border:0;border-radius:0;border-bottom:1px solid var(--line)}
+.geo{font-size:13px;color:var(--mute);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.geo button{min-height:32px;padding:2px 10px;font-size:13px}
+.hint{font-size:13px;color:var(--mute)}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:30;display:flex;gap:12px;align-items:center}
+#toast[hidden]{display:none}
+#toast button{min-height:30px;padding:2px 10px;background:transparent;color:var(--bg);border-color:var(--bg)}
+</style>
+<div class="ov" id="ov" hidden><div class="drawer" id="drawer" role="dialog" aria-modal="true"></div></div>
+<div id="toast" hidden></div>
+
+<script src="countries.js"></script><script src="states.js"></script><script src="cities.js"></script><script src="d3.min.js"></script>
+<script src="topojson-client.min.js"></script>
+<script>
+{
+const TYPES={flight:['Flight','#4f79a8'],stay:['Stay','#8a63a8'],activity:['Activity','#c0634a'],food:['Food','#c99a2e'],transport:['Transport','#3f8c80'],other:['Other','#8a8984']};
+const STATUS=['Idea','Planned','Booked','Done'];
+const TCOL=['#4f79a8','#c0634a','#3f8c80','#c99a2e','#8a63a8','#b5677f'];
+const MUTED={'#1f4fd1':'#4f79a8','#e0457b':'#b5677f','#0e8a8a':'#3f8c80','#e08a00':'#c99a2e','#8a4fd6':'#8a63a8','#2f9e44':'#6f8f4e','#7a7f8c':'#8a8984','#8b9cad':'#4f79a8','#c4a29a':'#c0634a','#9fb1a6':'#3f8c80','#cdb48c':'#c99a2e','#aa9fbc':'#8a63a8','#a8a49a':'#8a8984'};
+const mc=c=>MUTED[c]||c||'#8a8984';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const pad=n=>String(n).padStart(2,'0');
+const ymd=(y,m,d)=>y+'-'+pad(m)+'-'+pad(d);
+const toD=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const fromD=d=>ymd(d.getFullYear(),d.getMonth()+1,d.getDate());
+const now=new Date(),TODAY=fromD(now);
+const fmt=(s,o={month:'short',day:'numeric'})=>s?toD(s).toLocaleDateString('en-US',o):'';
+const range=(a,b)=>!a?'':(!b||b===a)?fmt(a):fmt(a)+' – '+(toD(a).getMonth()===toD(b).getMonth()?toD(b).getDate():fmt(b));
+let RN;try{RN=new Intl.DisplayNames(['en'],{type:'region'})}catch(e){}
+const cname=iso=>{try{return iso?(RN?RN.of(iso):iso):''}catch(e){return iso}};
+
+const S={mapMode:'been',trips:{},items:{},view:'table',trip:'all',q:'',types:new Set(Object.keys(TYPES)),country:null,month:null,pick:null};
+let db=null,local=false;
+
+/* ---------- storage ---------- */
+function saveLocal(){try{localStorage.setItem('tp-data',JSON.stringify({trips:S.trips,items:S.items}))}catch(e){}}
+async function put(col,id,data){
+ S[col][id]=data;render();
+ if(db){try{await db.doc(col+'/'+id).set(data)}catch(e){toast('Could not save: '+(e.message||e))}}else saveLocal();
+}
+async function del(col,id){
+ delete S[col][id];render();
+ if(db){try{await db.doc(col+'/'+id).delete()}catch(e){toast('Could not delete')}}else saveLocal();
+}
+function setStatus(t){const el=$('#status');if(el)el.textContent=t}
+async function boot(){
+ const timer=setTimeout(()=>{if(!S.loaded){$('#v-table').innerHTML='<div class="empty"><h2>Still loading</h2>Your trips are taking a while to load. Check your connection.</div>'}},10000);
+ try{db=await claude.use('db')}catch(e){db=null}
+ if(!db){local=true;let d=null;try{d=JSON.parse(localStorage.getItem('tp-data')||'null')}catch(e){}
+  if(!d){try{d=window.SEED_DATA||await (await fetch('data.json')).json();localStorage.setItem('tp-data',JSON.stringify(d))}catch(e){d={}}}
+  S.trips=d.trips||{};S.items=d.items||{};
+  clearTimeout(timer);S.loaded=true;initMonth();render();$('#bkBtn').hidden=false;return}
+ let got={trips:false,items:false};
+ for(const col of ['trips','items']){
+  db.collection(col).onSnapshot(snap=>{
+   const o={};for(const d of snap.docs){o[d.id]=d.data()}
+   S[col]=o;got[col]=true;
+   if(got.trips&&got.items){if(!S.loaded){S.loaded=true;clearTimeout(timer);initMonth()}render()}
+  },err=>{clearTimeout(timer);$('#v-table').innerHTML='<div class="empty"><h2>Couldn’t load trips</h2>'+esc(err&&err.message||'')+'</div>'});
+ }
+}
+
+/* ---------- cities ---------- */
+let CITIES=null,CIDX=null,cityP=null;
+const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
+function loadCities(){
+ if(!cityP)cityP=(window.CITIES_DATA?Promise.resolve(window.CITIES_DATA):fetch('cities.json').then(r=>r.json())).then(a=>{CITIES=a;CIDX=new Map();a.forEach((c,i)=>{const k=norm(c[0]);if(!CIDX.has(k))CIDX.set(k,[]);CIDX.get(k).push(i)});return a});
+ return cityP;
+}
+function findCity(name,iso){
+ if(!CIDX)return null;const k=norm(name);let l=CIDX.get(k)||CIDX.get(norm(String(name).split(',')[0]));
+ if(!l)return null;if(iso){const m=l.find(i=>CITIES[i][1]===iso);if(m!=null)return CITIES[m]}return CITIES[l[0]];
+}
+const cityLabel=c=>c[0]+(/^[A-Z]{2}$/.test(c[2])&&c[1]==='US'?', '+c[2]:'')+', '+cname(c[1]);
+
+/* ---------- filters ---------- */
+function visible(){
+ const q=norm(S.q);
+ return Object.entries(S.items).map(([id,v])=>({id,...v})).filter(i=>
+  inGroup(i.tripId)&&S.types.has(i.type||'other')&&
+  (!q||norm([i.title,i.place,i.city,cname(i.country),i.notes].join(' ')).includes(q)))
+ .sort((a,b)=>(a.start||'9').localeCompare(b.start||'9')||tmin(a)-tmin(b));
+}
+const GROUPS=['all','upcoming','past'];
+const tripEnd=t=>t.end||t.start||'';
+const inGroup=id=>{const t=S.trips[id];if(S.trip==='all')return true;if(S.trip==='upcoming')return !t||!t.start||tripEnd(t)>=TODAY;if(S.trip==='past')return !!(t&&t.start&&tripEnd(t)<TODAY);return id===S.trip};
+const WORDS={breakfast:480,morning:540,lunch:720,afternoon:840,'late afternoon':960,evening:1080,dinner:1140,night:1260};
+const tmin=i=>{const t=(i.time||'').toLowerCase().trim();const m=t.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/);
+ if(m){let h=+m[1]%12;if(m[3]==='pm'||(!m[3]&&+m[1]>=12))h+=12;if(!m[3]&&+m[1]===12)h=12;return h*60+(+m[2]||0)}
+ for(const[k,v]of Object.entries(WORDS))if(t.startsWith(k))return v;return i.type==='stay'?1439:600};
+let OPEN={};try{OPEN=JSON.parse(localStorage.getItem('tp-open')||'{}')}catch(e){}
+const isOpen=t=>{const k=t.id||'_none';return k in OPEN?OPEN[k]:!isPastTrip(t.id)};
+const setOpen=(k,v)=>{OPEN[k]=v;try{localStorage.setItem('tp-open',JSON.stringify(OPEN))}catch(e){}};
+const tripList=()=>Object.entries(S.trips).map(([id,v])=>({id,...v})).sort((a,b)=>(a.start||'9').localeCompare(b.start||'9'));
+const tcolor=id=>mc(S.trips[id]&&S.trips[id].color);
+
+/* ---------- header ---------- */
+function renderHeader(){
+ const ts=tripList();
+ if(!GROUPS.includes(S.trip)&&!S.trips[S.trip])S.trip='all';
+ $('#tripSel').innerHTML=['all','upcoming','past'].map(v=>`<option value="${v}"${S.trip===v?' selected':''}>${{all:'All trips',upcoming:'Upcoming trips',past:'Past trips'}[v]}</option>`).join('')+ts.map(t=>`<option value="${esc(t.id)}"${t.id===S.trip?' selected':''}>${esc(t.name)}</option>`).join('');
+ $('#types').innerHTML=Object.entries(TYPES).map(([k,[n,c]])=>`<button class="chip${S.types.has(k)?'':' off'}" data-t="${k}" aria-pressed="${S.types.has(k)}"><i style="background:${c}"></i>${n}</button>`).join('')+'<span id="status"></span>';
+ if(local)setStatus('Saved on this device. Use Back up to keep a copy.');
+ document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===S.view));
+ ['table','map','calendar'].forEach(v=>$('#v-'+v).hidden=v!==S.view);
+}
+
+/* ---------- table ---------- */
+function rowHTML(i){
+ const [tn,tc]=TYPES[i.type]||TYPES.other;
+ const place=[i.place,i.city&&i.city!==i.place?i.city:'',cname(i.country)].filter(Boolean).join(', ');
+ return `<tr data-id="${esc(i.id)}"><td class="nm">${esc(i.title||'Untitled')}</td><td><span class="tag"><i style="background:${tc}"></i>${tn}</span></td><td>${esc(range(i.start,i.end))}${i.time?' · '+esc(i.time):''}</td><td>${esc(place)}${i.lat==null&&place?' <span class="nogeo">not on map</span>':''}</td><td>${i.status?`<span class="tag st-${esc(i.status)}">${esc(i.status)}</span>`:''}</td><td>${i.cost?'$'+Number(i.cost).toLocaleString():''}</td></tr>`;
+}
+function renderTable(){
+ const el=$('#v-table');
+ if(!tripList().length&&!Object.keys(S.items).length){el.innerHTML='<div class="empty"><h2>Plan your first trip</h2><p>Add a trip, then its flights, stays and plans. Or bring in your Notion table with Import CSV.</p><button class="pri" id="e1">New trip</button></div>';$('#e1').onclick=()=>tripForm();return}
+ const items=visible();const groups=[];
+ const ts=tripList().filter(t=>inGroup(t.id));
+ const up=ts.filter(t=>!isPastTrip(t.id)),past=ts.filter(t=>isPastTrip(t.id)).reverse();
+ const loose=GROUPS.includes(S.trip)?items.filter(i=>!S.trips[i.tripId]):[];
+ const card=([t,list])=>{
+  const open=isOpen(t),tid=esc(t.id||'_none');
+  const cost=list.reduce((s,i)=>s+(+i.cost||0),0);
+  const nights=t.start&&t.end?Math.round((toD(t.end)-toD(t.start))/864e5):0;
+  return `<div class="trip${open?'':' shut'}"><div class="thead"><button class="tog" data-tog="${tid}" aria-expanded="${open}" aria-label="${open?'Collapse':'Expand'} ${esc(t.name)}"></button><h2 data-tog="${tid}"><i class="tdot" style="background:${esc(mc(t.color))}"></i>${esc(t.name)}</h2><span class="meta">${esc(range(t.start,t.end))}${t.start?', '+toD(t.start).getFullYear():''}${nights?' · '+nights+' nights':''} · ${list.length} items${cost?' · $'+cost.toLocaleString():''}</span>${/^https:\/\//.test(t.url||'')?`<a class="nl" href="${esc(t.url)}" target="_blank" rel="noopener">Open in Notion</a>`:''}${t.id?`<button data-et="${esc(t.id)}">Edit trip</button>`:''}</div><div class="tb"${open?'':' hidden'}>${t.notes?`<p class="tnote">${esc(t.notes)}</p>`:''}
+  <div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Type</th><th>Date</th><th>Place</th><th>Status</th><th>Cost</th></tr></thead><tbody>${list.map(rowHTML).join('')}</tbody></table></div>
+  <button class="addrow" data-nt="${esc(t.id)}">+ New item</button></div></div>`};
+ const pairs=l=>l.map(t=>[t,items.filter(i=>i.tripId===t.id)]);
+ el.innerHTML=`<div class="tbar"><button id="expAll">Expand all</button><button id="colAll">Collapse all</button><button id="colPast">Focus on planning</button></div>`
+  +pairs(up).map(card).join('')+(loose.length?card([{id:'',name:'No trip'},loose]):'')
+  +(past.length?`<h3 class="divider">Past trips</h3>`+pairs(past).map(card).join(''):'');
+}
+
+/* ---------- map ---------- */
+let WORLD=null,FEATS=[],STATES=[],proj,zoom,mapG,curK=1,lastK=1,PC=null;
+const mapP=Promise.all([
+ window.WORLD_DATA?Promise.resolve(window.WORLD_DATA):fetch('countries-50m.json').then(r=>r.json()),
+ window.STATES_DATA?Promise.resolve(window.STATES_DATA):fetch('states-10m.json').then(r=>r.json()).catch(()=>null)
+]).then(([t,u])=>{WORLD=t;FEATS=topojson.feature(t,t.objects.countries).features;if(u)STATES=topojson.feature(u,u.objects.states).features;if(S.view==='map')renderMap()});
+function largest(f){
+ if(f.geometry.type!=='MultiPolygon')return f;
+ let best=null,ba=-1;for(const c of f.geometry.coordinates){const g={type:'Polygon',coordinates:c};const a=d3.geoArea(g);if(a>ba){ba=a;best=g}}
+ return{type:'Feature',geometry:best};
+}
+const isPastTrip=id=>{const t=S.trips[id];return !!(t&&t.start&&tripEnd(t)<TODAY)};
+const GEO=new Map();
+function geoOf(i){
+ if(i.lat==null)return{c:i.country||'',st:''};
+ const k=i.lat+','+i.lng;if(GEO.has(k))return GEO.get(k);
+ const p=[i.lng,i.lat];let c=i.country;
+ if(!c){const f=FEATS.find(f=>d3.geoContains(f,p));c=f&&f.properties.iso||''}
+ let st='';if(c==='US'&&STATES.length){const f=STATES.find(f=>d3.geoContains(f,p));st=f?f.properties.name:''}
+ const r={c,st};GEO.set(k,r);return r;
+}
+// where I've been: places in past trips (ideas excluded); planned: places in trips still ahead
+function tally(){
+ const T={been:{c:new Map(),s:new Map()},plan:{c:new Map(),s:new Map()}};
+ const add=(m,k,id)=>{if(!k)return;if(!m.has(k))m.set(k,new Set());m.get(k).add(id)};
+ for(const[id,i]of Object.entries(S.items)){
+  const past=isPastTrip(i.tripId);if(past&&i.status==='Idea')continue;
+  const g=geoOf(i);const b=past?T.been:T.plan;add(b.c,g.c,i.tripId||'');add(b.s,g.st,i.tripId||'');
+ }
+ for(const k of T.been.c.keys())T.plan.c.delete(k);for(const k of T.been.s.keys())T.plan.s.delete(k);
+ return T;
+}
+const tripLabel=ids=>[...ids].map(id=>S.trips[id]).filter(Boolean).sort((a,b)=>(a.start||'').localeCompare(b.start||'')).map(t=>t.name.replace(/\s*\(Pending\)/,'')+(t.start?' '+t.start.slice(0,4):'')).join(', ');
+function routeItems(){
+ const v=visible().filter(i=>i.lat!=null&&i.lng!=null);
+ return S.trips[S.trip]?v:v.filter(i=>!isPastTrip(i.tripId));
+}
+function renderMap(){
+ const svg=d3.select('#map');const node=svg.node();const W=node.clientWidth,H=node.clientHeight;
+ document.querySelectorAll('.modebar button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===S.mapMode));
+ if(!W)return;
+ if(!WORLD){svg.html(`<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="currentColor">Loading map…</text>`);$('#side').innerHTML='';return}
+ const been=S.mapMode==='been';
+ const T=tally();
+ const items=been?[]:routeItems();
+ const sel=S.country&&FEATS.find(f=>f.properties.iso===S.country);
+ const pad=[[24,24],[W-24,H-24]];
+ if(sel&&S.country==='US'&&STATES.length)proj=d3.geoAlbersUsa().fitExtent(pad,{type:'FeatureCollection',features:STATES});
+ else if(sel){const big=largest(sel);const c=d3.geoCentroid(big);
+  const pts=items.filter(i=>i.country===S.country).map(i=>({type:'Feature',geometry:{type:'Point',coordinates:[i.lng,i.lat]}}));
+  proj=d3.geoMercator().rotate([-c[0],0]).fitExtent(pad,{type:'FeatureCollection',features:[big,...pts]});}
+ else if(!been&&items.length){
+  const xs=items.map(i=>i.lng),ys=items.map(i=>i.lat);const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+  const cx=(x0+x1)/2;const m=Math.max(3,(x1-x0)*.12,(y1-y0)*.12);
+  proj=d3.geoMercator().rotate([-cx,0]).fitExtent(pad,{type:'MultiPoint',coordinates:[[x0-m,Math.max(-80,y0-m)],[x1+m,Math.min(80,y1+m)]]});
+ }else proj=d3.geoNaturalEarth1().fitExtent([[10,10],[W-10,H-10]],{type:'Sphere'});
+ const path=d3.geoPath(proj);
+ svg.selectAll('*').remove();
+ mapG=svg.append('g');
+ if(!sel&&(been||!items.length))mapG.append('path').attr('class','sphere').attr('d',path({type:'Sphere'}));
+ const cls=(base,key,m)=>base+(been&&T.been[m].has(key)?' been':been&&T.plan[m].has(key)?' plan':'');
+ const ttl=(name,key,m)=>name+(T.been[m].has(key)?' · '+tripLabel(T.been[m].get(key)):T.plan[m].has(key)?' · planned: '+tripLabel(T.plan[m].get(key)):'');
+ const usOnly=sel&&S.country==='US'&&STATES.length;
+ if(!usOnly)mapG.append('g').selectAll('path').data(FEATS).join('path')
+  .attr('class',f=>(f.properties.iso==='US'&&STATES.length?'country':cls('country',f.properties.iso,'c'))+(sel&&f===sel?' sel':''))
+  .attr('d',path)
+  .on('click',(e,f)=>{if(S.pick)return;if(f.properties.iso){S.country=f.properties.iso;renderMap()}})
+  .append('title').text(f=>ttl(f.properties.name,f.properties.iso,'c'));
+ if(STATES.length)mapG.append('g').selectAll('path').data(STATES).join('path')
+  .attr('class',f=>cls('state',f.properties.name,'s')).attr('d',path)
+  .on('click',()=>{if(S.pick)return;S.country='US';renderMap()})
+  .append('title').text(f=>ttl(f.properties.name,f.properties.name,'s'));
+ if(!been){
+  const byTrip={};items.forEach(i=>{(byTrip[i.tripId||'']=byTrip[i.tripId||'']||[]).push(i)});
+  const rg=mapG.append('g');
+  Object.entries(byTrip).forEach(([tid,l])=>{const co=[];l.forEach(i=>{const p=[i.lng,i.lat];const q=co[co.length-1];if(!q||q[0]!==p[0]||q[1]!==p[1])co.push(p)});
+   if(co.length>1)rg.append('path').attr('class','route').attr('stroke',tcolor(tid)).attr('d',path({type:'LineString',coordinates:co}))});
+ }
+ zoom=d3.zoom().scaleExtent([1,16]).on('zoom',e=>{curK=e.transform.k;mapG.attr('transform',e.transform);sizePins()}).on('end',e=>{if(Math.abs(e.transform.k-lastK)>0.3){lastK=e.transform.k;drawPins()}});
+ svg.call(zoom).on('dblclick.zoom',null);svg.property('__zoom',d3.zoomIdentity);
+ svg.on('click',e=>{if(!S.pick)return;const [x,y]=d3.pointer(e,mapG.node());const ll=proj.invert([x,y]);if(ll)finishPick(ll)});
+ PC={items,sel,W,H,svg};lastK=1;curK=1;drawPins();
+ been?sideBeen(T,sel):sideRoutes(items,sel);
+}
+function drawPins(){if(!PC)return;const {items,sel,W,H,svg}=PC;
+ const cl=[];items.forEach(i=>{const xy=proj([i.lng,i.lat]);if(!xy)return;const c=cl.find(c=>Math.hypot(c.xy[0]-xy[0],c.xy[1]-xy[1])<18/curK);if(c)c.l.push(i);else cl.push({xy,l:[i]})});
+ mapG.select('.pins').remove();const pg=mapG.append('g').attr('class','pins');
+ cl.forEach(({xy,l})=>{
+  const g=pg.append('g').attr('class','pin').attr('transform',`translate(${xy})`).on('click',e=>{e.stopPropagation();if(S.pick)return;
+   if(l.length===1)return openItem(l[0].id);
+   svg.transition().call(zoom.transform,d3.zoomIdentity.translate(W/2,H/2).scale(Math.min(16,curK*4)).translate(-xy[0],-xy[1]))});
+  g.append('circle').attr('fill',l.length>1?'var(--ink)':(TYPES[l[0].type]||TYPES.other)[1]).attr('data-n',l.length);
+  if(l.length>1)g.append('text').attr('class','cnt').attr('text-anchor','middle').text(l.length);
+  g.append('title').text(l.map(i=>(i.title||'Untitled')+(i.start?' ('+fmt(i.start)+')':'')).join('\n'));
+  if(sel||curK>2.5||S.trips[S.trip])g.append('text').attr('class','lb').text(l.length>1?(l[0].city||l[0].place||l[0].title)+' · '+l.length:(l[0].title||''));
+ });
+ sizePins()}
+function sizePins(){if(!mapG)return;const k=curK;mapG.selectAll('.pin circle').attr('r',function(){return (+this.dataset.n>1?9:5.5)/k}).attr('stroke-width',1.5/k);mapG.selectAll('.pin .lb').attr('font-size',12/k).attr('stroke-width',3/k).attr('dx',11/k).attr('dy',4/k);mapG.selectAll('.pin .cnt').attr('font-size',10/k).attr('dy',3.5/k)}
+function sideBeen(T,sel){
+ const el=$('#side');
+ const row=(key,label,ids,attr)=>`<button class="citem" ${attr}><b>${esc(label)}</b><span>${esc(tripLabel(ids))}</span></button>`;
+ const sortM=m=>[...m.entries()].sort((a,b)=>a[0].localeCompare(b[0]));
+ if(sel){
+  const nm=cname(S.country)||sel.properties.name;const b=T.been.c.get(S.country),p=T.plan.c.get(S.country);
+  let h=`<h2>${esc(nm)}</h2><div class="sub">${b?'Visited: '+esc(tripLabel(b)):p?'Planned: '+esc(tripLabel(p)):'Not visited yet'}</div>`;
+  if(S.country==='US'){
+   h+=`<div class="stats"><div><b>${T.been.s.size}</b><span>states visited</span></div><div><b>${T.plan.s.size}</b><span>more planned</span></div></div>`;
+   h+=`<h3>Visited</h3><div class="clist">${sortM(T.been.s).map(([k,ids])=>`<div class="citem"><b>${esc(k)}</b><span>${esc(tripLabel(ids))}</span></div>`).join('')||'<p class="hint">None yet.</p>'}</div>`;
+   if(T.plan.s.size)h+=`<h3>Planned</h3><div class="clist">${sortM(T.plan.s).map(([k,ids])=>`<div class="citem pl"><b>${esc(k)}</b><span>${esc(tripLabel(ids))}</span></div>`).join('')}</div>`;
+  }
+  el.innerHTML=h;return;
+ }
+ el.innerHTML=`<h2>Where I've been</h2>
+ <div class="stats"><div><b>${T.been.c.size}</b><span>countries</span></div><div><b>${T.been.s.size}</b><span>US states</span></div></div>
+ <div class="legend"><span><i class="sw been"></i>Visited</span><span><i class="sw plan"></i>Planned</span></div>
+ <h3>Countries</h3><div class="clist">${sortM(T.been.c).map(([k,ids])=>row(k,cname(k),ids,`data-c="${esc(k)}"`)).join('')||'<p class="hint">Past trips show up here.</p>'}</div>
+ ${T.plan.c.size?`<h3>Planned</h3><div class="clist">${sortM(T.plan.c).map(([k,ids])=>row(k,cname(k),ids,`data-c="${esc(k)}" class="citem pl"`)).join('')}</div>`:''}
+ <p class="hint">Places from past trips count as visited, except items marked Idea.</p>`;
+}
+function sideRoutes(items,sel){
+ const el=$('#side');
+ if(sel){
+  const l=items.filter(i=>i.country===S.country);
+  el.innerHTML=`<h2>${esc(cname(S.country)||sel.properties.name)}</h2><div class="sub">${l.length} planned stops</div>
+  <div class="clist">${l.map(i=>`<button class="stop" data-id="${esc(i.id)}"><i style="background:${(TYPES[i.type]||TYPES.other)[1]}"></i><b>${esc(i.title||'Untitled')}</b><span class="d">${esc(range(i.start,i.end))}${i.time?' · '+esc(i.time):''}${i.city?' · '+esc(i.city):''}</span></button>`).join('')||'<p class="hint">Nothing planned here.</p>'}</div>`;
+  return;
+ }
+ const ids=[...new Set(items.map(i=>i.tripId))].map(id=>({id,...(S.trips[id]||{name:'No trip'})}));
+ el.innerHTML=`<h2>Plan routes</h2><div class="sub">${S.trips[S.trip]?'':'Trips you are still planning. Pick one in the trip menu to see just that route.'}</div>
+ <div class="clist">${ids.map(t=>`<button class="citem" data-trip="${esc(t.id)}"><b><i class="sw" style="background:${esc(mc(t.color))}"></i>${esc(t.name)}</b><span>${esc(range(t.start,t.end))}</span></button>`).join('')||'<p class="hint">No upcoming trips with places on the map.</p>'}</div>`;
+}
+
+/* ---------- calendar ---------- */
+function initMonth(){
+ const up=visible().filter(i=>i.start&&i.start>=TODAY)[0]||tripList().find(t=>t.start>=TODAY);
+ const d=up?toD(up.start):now;S.month=new Date(d.getFullYear(),d.getMonth(),1);
+}
+function renderCal(){
+ if(!S.month)initMonth();
+ const m=S.month,first=new Date(m.getFullYear(),m.getMonth(),1);
+ const start=new Date(first);start.setDate(1-first.getDay());
+ const items=visible().filter(i=>i.start);
+ const trips=tripList().filter(t=>inGroup(t.id)&&t.start);
+ let h=`<div class="calbar"><h2>${m.toLocaleDateString('en-US',{month:'long',year:'numeric'})}</h2><button id="cp" aria-label="Previous month">‹</button><button id="ct">Today</button><button id="cn" aria-label="Next month">›</button></div><div class="cal">`;
+ h+=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<div class="dow">${d}</div>`).join('');
+ for(let k=0;k<42;k++){
+  const d=new Date(start);d.setDate(start.getDate()+k);const s=fromD(d);
+  if(k===35&&d.getMonth()!==m.getMonth())break;
+  const bands=trips.filter(t=>s>=t.start&&s<=(t.end||t.start)).map(t=>`<div class="band" style="background:color-mix(in srgb,${esc(mc(t.color))} 28%,transparent);box-shadow:inset 0 2px 0 ${esc(mc(t.color))}">${s===t.start||d.getDay()===0||d.getDate()===1?esc(t.name):'&nbsp;'}</div>`).join('');
+  const evs=items.filter(i=>s>=i.start&&s<=(i.end||i.start));
+  const shown=evs.slice(0,4).map(i=>{const c=(TYPES[i.type]||TYPES.other)[1];const cont=s>i.start&&d.getDay()!==0;
+   return `<div class="ev${cont?' cont':''}" data-id="${esc(i.id)}" style="border-color:${c}" title="${esc(i.title)}">${cont?'↳ ':''}${i.time&&!cont?esc(i.time)+' ':''}${esc(i.title||'Untitled')}</div>`}).join('');
+  h+=`<div class="day${d.getMonth()!==m.getMonth()?' out':''}${s===TODAY?' today':''}" data-day="${s}"><span class="n">${d.getDate()}</span>${bands}${shown}${evs.length>4?`<span class="more" data-more="${s}">+${evs.length-4} more</span>`:''}</div>`;
+ }
+ $('#v-calendar').innerHTML=h+'</div><p class="hint">Click an empty part of a day to add something on that date.</p>';
+}
+
+/* ---------- drawer: item ---------- */
+function openItem(id,preset={}){
+ const it=id?{...S.items[id]}:{title:'',type:'activity',tripId:S.trips[S.trip]?S.trip:'',status:'Idea',...preset};
+ const ts=tripList();
+ $('#drawer').innerHTML=`<h2>${id?'Edit item':'New item'}</h2><form id="itf">
+ <div class="f"><label for="f-title">Name</label><input id="f-title" required value="${esc(it.title)}"></div>
+ <div class="two"><div class="f"><label for="f-type">Type</label><select id="f-type">${Object.entries(TYPES).map(([k,[n]])=>`<option value="${k}"${k===it.type?' selected':''}>${n}</option>`).join('')}</select></div>
+ <div class="f"><label for="f-status">Status</label><select id="f-status"><option value="">—</option>${STATUS.map(s=>`<option${s===it.status?' selected':''}>${s}</option>`).join('')}</select></div></div>
+ <div class="f"><label for="f-trip">Trip</label><select id="f-trip"><option value="">No trip</option>${ts.map(t=>`<option value="${esc(t.id)}"${t.id===it.tripId?' selected':''}>${esc(t.name)}</option>`).join('')}</select></div>
+ <div class="two"><div class="f"><label for="f-start">Date</label><input type="date" id="f-start" value="${esc(it.start||'')}"></div><div class="f"><label for="f-end">End date</label><input type="date" id="f-end" value="${esc(it.end||'')}"></div></div>
+ <div class="two"><div class="f"><label for="f-time">Time</label><input id="f-time" placeholder="1:00 PM" value="${esc(it.time||'')}"></div><div class="f"><label for="f-cost">Cost ($)</label><input id="f-cost" inputmode="decimal" value="${esc(it.cost||'')}"></div></div>
+ <div class="f"><label for="f-place">Place or address</label><input id="f-place" placeholder="Louvre, Rosen Shingle Creek…" value="${esc(it.place||'')}"></div>
+ <div class="f ac"><label for="f-city">City (puts it on the map)</label><input id="f-city" autocomplete="off" placeholder="Start typing a city" value="${esc(it.city?it.city+(it.country?', '+cname(it.country):''):'')}"><div class="acl" id="acl" hidden></div></div>
+ <div class="geo" id="geo"></div>
+ <div class="f" style="margin-top:12px"><label for="f-url">Link</label><input id="f-url" type="url" placeholder="https://" value="${esc(it.url||'')}"></div>
+ <div class="f"><label for="f-notes">Notes</label><textarea id="f-notes" rows="4">${esc(it.notes||'')}</textarea></div>
+ <div class="acts"><button class="pri" type="submit">Save</button><button type="button" id="cx">Cancel</button>${id?'<button type="button" class="del" id="dx">Delete</button>':''}</div></form>`;
+ const geo={lat:it.lat??null,lng:it.lng??null,city:it.city||'',country:it.country||''};
+ const drawGeo=()=>{$('#geo').innerHTML=(geo.lat!=null?`Pinned at ${geo.lat.toFixed(3)}, ${geo.lng.toFixed(3)}${geo.country?' · '+esc(cname(geo.country)):''} <button type="button" id="gclr">Remove</button>`:'Not on the map yet.')+' <button type="button" id="gpick">Pick on map</button>';
+  $('#gpick').onclick=()=>startPick(id,collect());const c=$('#gclr');if(c)c.onclick=()=>{geo.lat=geo.lng=null;drawGeo()}};
+ drawGeo();
+ const collect=()=>({title:$('#f-title').value.trim(),type:$('#f-type').value,status:$('#f-status').value,tripId:$('#f-trip').value,start:$('#f-start').value,end:$('#f-end').value>$('#f-start').value?$('#f-end').value:'',time:$('#f-time').value.trim(),cost:$('#f-cost').value.replace(/[^\d.]/g,''),place:$('#f-place').value.trim(),city:geo.city,country:geo.country,lat:geo.lat,lng:geo.lng,url:$('#f-url').value.trim(),notes:$('#f-notes').value});
+ const city=$('#f-city'),acl=$('#acl');
+ city.oninput=async()=>{const q=norm(city.value.split(',')[0]);if(q.length<2){acl.hidden=true;return}await loadCities();
+  const out=[];for(let i=0;i<CITIES.length&&out.length<8;i++)if(norm(CITIES[i][0]).startsWith(q))out.push(i);
+  acl.innerHTML=out.map(i=>`<button type="button" data-ci="${i}">${esc(cityLabel(CITIES[i]))}</button>`).join('')||'<div class="hint" style="padding:8px">No match. Use Pick on map.</div>';acl.hidden=false};
+ acl.onclick=e=>{const b=e.target.closest('[data-ci]');if(!b)return;const c=CITIES[+b.dataset.ci];Object.assign(geo,{city:c[0],country:c[1],lat:c[3],lng:c[4]});city.value=c[0]+', '+cname(c[1]);acl.hidden=true;drawGeo()};
+ $('#itf').onsubmit=e=>{e.preventDefault();const d=collect();if(!city.value.trim()){d.city=''}d.updated=Date.now();put('items',id||uid(),d);closeDrawer()};
+ $('#cx').onclick=closeDrawer;
+ const dx=$('#dx');if(dx)dx.onclick=()=>{const old=S.items[id];del('items',id);closeDrawer();toast('Item deleted',()=>put('items',id,old))};
+ Object.assign(geo,preset.lat!=null?{lat:preset.lat,lng:preset.lng,country:preset.country||geo.country,city:preset.city||geo.city}:{});drawGeo();
+ showDrawer();setTimeout(()=>$('#f-title').focus(),30);
+}
+function startPick(id,draft){S.pick={id,draft};closeDrawer();location.hash='map';S.view='map';render();$('#pickMsg').hidden=false}
+function finishPick(ll){
+ const f=FEATS.find(f=>d3.geoContains(f,ll));const iso=f&&f.properties.iso||'';
+ let city='';if(CITIES){let best=null,bd=1e9;for(const c of CITIES){if(iso&&c[1]!==iso)continue;const dd=(c[3]-ll[1])**2+((c[4]-ll[0])*Math.cos(ll[1]*Math.PI/180))**2;if(dd<bd){bd=dd;best=c}}if(best&&bd<0.3)city=best[0]}
+ const {id,draft}=S.pick;S.pick=null;$('#pickMsg').hidden=true;
+ openItem(id,{...draft,lat:+ll[1].toFixed(4),lng:+ll[0].toFixed(4),country:iso,city:city||draft.city});
+ if(!id){}else{/* editing keeps id */}
+}
+
+/* ---------- drawer: trip ---------- */
+function tripForm(id){
+ const t=id?S.trips[id]:{name:'',start:'',end:'',color:TCOL[tripList().length%TCOL.length],notes:''};
+ $('#drawer').innerHTML=`<h2>${id?'Edit trip':'New trip'}</h2><form id="tf">
+ <div class="f"><label for="t-name">Trip name</label><input id="t-name" required value="${esc(t.name)}"></div>
+ <div class="two"><div class="f"><label for="t-s">Start</label><input type="date" id="t-s" value="${esc(t.start)}"></div><div class="f"><label for="t-e">End</label><input type="date" id="t-e" value="${esc(t.end)}"></div></div>
+ <div class="f"><label>Color</label><div style="display:flex;gap:8px">${TCOL.map(c=>`<label style="display:flex"><input type="radio" name="tc" value="${c}" ${c===mc(t.color)?'checked':''} style="width:auto;min-height:0;accent-color:${c}"><span style="width:22px;height:22px;border-radius:50%;background:${c}"></span></label>`).join('')}</div></div>
+ <div class="f"><label for="t-u">Notion page link</label><input id="t-u" type="url" placeholder="https://" value="${esc(t.url||'')}"></div>
+ <div class="f"><label for="t-n">Notes</label><textarea id="t-n" rows="4">${esc(t.notes||'')}</textarea></div>
+ <div class="acts"><button class="pri" type="submit">Save</button><button type="button" id="cx">Cancel</button>${id?'<button type="button" class="del" id="dx">Delete trip</button>':''}</div>
+ ${id?'<p class="hint">Deleting a trip keeps its items under “No trip”.</p>':''}</form>`;
+ $('#tf').onsubmit=e=>{e.preventDefault();const nid=id||uid();put('trips',nid,{name:$('#t-name').value.trim(),start:$('#t-s').value,end:$('#t-e').value,color:(document.querySelector('[name=tc]:checked')||{}).value||TCOL[0],url:$('#t-u').value.trim(),notes:$('#t-n').value});if(!id){S.trip=nid}closeDrawer()};
+ $('#cx').onclick=closeDrawer;
+ const dx=$('#dx');if(dx)dx.onclick=()=>{const old=S.trips[id];del('trips',id);closeDrawer();toast('Trip deleted',()=>put('trips',id,old))};
+ showDrawer();
+}
+
+/* ---------- import ---------- */
+function parseCSV(t){t=t.replace(/^﻿/,'');const rows=[];let row=[],f='',q=false;
+ for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+  else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f=''}else f+=c}
+ if(f||row.length){row.push(f);rows.push(row)}return rows.filter(r=>r.some(x=>x.trim()))}
+function pDate(s){s=(s||'').replace(/\(.*?\)/g,'').trim();if(!s)return'';let m=s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);if(m)return ymd(+m[1],+m[2],+m[3]);
+ m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m)return ymd(+m[3],+m[1],+m[2]);
+ const d=new Date(s.replace(/\s+\d{1,2}:\d{2}.*$/,''));return isNaN(d)?'':fromD(d)}
+function guessType(v){v=norm(v);if(/flight|air|plane/.test(v))return'flight';if(/hotel|stay|airbnb|lodg|accom/.test(v))return'stay';if(/food|restaurant|dinner|lunch|breakfast|cafe|eat|bar/.test(v))return'food';if(/train|car|drive|bus|transport|ferry|taxi|uber|rental/.test(v))return'transport';return v?'activity':'activity'}
+function importForm(){
+ $('#drawer').innerHTML=`<h2>Import</h2>
+ <p class="hint">Pick a backup .json from this app to restore it, or a Notion CSV export. In Notion, open your travel database, choose ••• › Export › Markdown & CSV, unzip it, and pick the .csv file here. Columns like Name, Date, Type, Location or City, Country, Status, Cost, Trip and Notes are matched automatically.</p>
+ <div class="f"><label for="csvf">CSV file</label><input type="file" id="csvf" accept=".csv,text/csv,.json,application/json"></div>
+ <div class="f"><label for="csvt">Or paste CSV text</label><textarea id="csvt" rows="6"></textarea></div>
+ <div id="impPrev" class="hint"></div>
+ <div class="acts"><button class="pri" id="impGo">Import</button><button id="cx">Cancel</button></div>`;
+ $('#csvf').onchange=async e=>{const f=e.target.files[0];if(f)$('#csvt').value=await f.text()};
+ $('#cx').onclick=closeDrawer;
+ $('#impGo').onclick=async()=>{
+  const raw=$('#csvt').value.trim();
+  if(raw.startsWith('{')){try{const d=JSON.parse(raw);let n=0;for(const[k,v]of Object.entries(d.trips||{}))put('trips',k,v);for(const[k,v]of Object.entries(d.items||{})){put('items',k,v);n++}closeDrawer();toast('Restored '+n+' items from backup')}catch(e){$('#impPrev').textContent='That backup file could not be read.'}return}
+  const rows=parseCSV(raw);if(rows.length<2){$('#impPrev').textContent='No rows found.';return}
+  $('#impPrev').textContent='Matching places…';await loadCities();
+  const H=rows[0].map(norm);const col=(...ks)=>H.findIndex(h=>ks.some(k=>h===k))>=0?H.findIndex(h=>ks.some(k=>h===k)):H.findIndex(h=>ks.some(k=>h.includes(k)));
+  const C={name:col('name','title','activity','item'),type:col('type','category','kind'),date:col('date','dates','when','day'),end:col('end','end date','check out','checkout'),place:col('location','place','address','where'),city:col('city','destination'),country:col('country'),status:col('status'),cost:col('cost','price','budget','amount'),trip:col('trip','trips','vacation'),notes:col('notes','note','description','details'),url:col('url','link','website'),time:col('time')};
+  const isoByName={};FEATS.forEach(f=>{if(f.properties.iso){isoByName[norm(f.properties.name)]=f.properties.iso;isoByName[norm(cname(f.properties.iso))]=f.properties.iso}});
+  const tripIds={};tripList().forEach(t=>tripIds[norm(t.name)]=t.id);
+  let n=0,placed=0;const g=(r,k)=>C[k]>=0?(r[C[k]]||'').trim():'';
+  for(const r of rows.slice(1)){
+   const dv=g(r,'date');const parts=dv.split(/\s*(?:→|–|—|\bto\b)\s*/);const start=pDate(parts[0]);const end=g(r,'end')?pDate(g(r,'end')):parts[1]?pDate(parts[1]):'';
+   const tm=(dv.match(/\d{1,2}:\d{2}\s*(?:AM|PM)?/i)||[''])[0]||g(r,'time');
+   let tripName=g(r,'trip').replace(/\s*\(https?:[^)]*\)/g,'').split(',')[0].trim();let tripId='';
+   if(tripName){const k=norm(tripName);if(!tripIds[k]){tripIds[k]=uid();put('trips',tripIds[k],{name:tripName,start:'',end:'',color:TCOL[Object.keys(tripIds).length%TCOL.length],notes:''})}tripId=tripIds[k]}
+   else if(S.trips[S.trip])tripId=S.trip;
+   const iso=isoByName[norm(g(r,'country'))]||'';const place=g(r,'place');
+   const c=findCity(g(r,'city'),iso)||(place?findCity(place.split(',').slice(-2,-1)[0]||place,iso)||findCity(place,iso):null);
+   const st=STATUS.find(s=>norm(s)===norm(g(r,'status')))||(g(r,'status')?'Planned':'');
+   const it={title:g(r,'name')||'Untitled',type:guessType(g(r,'type')),tripId,start,end:end>start?end:'',time:tm,place,city:c?c[0]:g(r,'city'),country:c?c[1]:iso,lat:c?c[3]:null,lng:c?c[4]:null,status:st,cost:g(r,'cost').replace(/[^\d.]/g,''),url:g(r,'url'),notes:g(r,'notes'),updated:Date.now()};
+   if(c)placed++;n++;put('items',uid(),it);
+  }
+  // fill trip dates from items
+  for(const id of Object.values(tripIds)){const t=S.trips[id];if(t&&!t.start){const l=Object.values(S.items).filter(i=>i.tripId===id&&i.start).map(i=>[i.start,i.end||i.start]);if(l.length)put('trips',id,{...t,start:l.map(x=>x[0]).sort()[0],end:l.map(x=>x[1]).sort().pop()})}}
+  closeDrawer();toast(`Imported ${n} items, ${placed} placed on the map`);
+ };
+ showDrawer();
+}
+
+/* ---------- ui plumbing ---------- */
+function showDrawer(){$('#ov').hidden=false}
+function closeDrawer(){$('#ov').hidden=true}
+let tt;function toast(msg,undo){const t=$('#toast');t.innerHTML=esc(msg)+(undo?' <button id="undo">Undo</button>':'');t.hidden=false;if(undo)$('#undo').onclick=()=>{undo();t.hidden=true};clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,6000)}
+function render(){if(!S.loaded&&!local)return;renderHeader();if(S.view==='table')renderTable();else if(S.view==='map')renderMap();else renderCal()}
+
+$('#ov').onclick=e=>{if(e.target.id==='ov')closeDrawer()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDrawer();if(S.pick){S.pick=null;$('#pickMsg').hidden=true}}});
+$('#tripSel').onchange=e=>{S.trip=e.target.value;S.country=null;if(S.trips[S.trip]){const t=S.trips[S.trip];if(t&&t.start){const d=toD(t.start);S.month=new Date(d.getFullYear(),d.getMonth(),1)}}render()};
+$('#q').oninput=e=>{S.q=e.target.value;render()};
+$('#addBtn').onclick=()=>openItem(null);
+$('#tripBtn').onclick=()=>tripForm();
+$('#bkBtn').onclick=()=>{const b=new Blob([JSON.stringify({trips:S.trips,items:S.items},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='travel-planner-backup-'+TODAY+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+$('#impBtn').onclick=()=>{mapP.then(importForm)};
+$('#types').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;const k=b.dataset.t;S.types.has(k)?S.types.delete(k):S.types.add(k);render()};
+$('#v-table').onclick=e=>{
+ const tg=e.target.closest('[data-tog]');if(tg){const k=tg.dataset.tog;setOpen(k,!isOpen({id:k==='_none'?'':k}));return renderTable()}
+ if(e.target.closest('#expAll')||e.target.closest('#colAll')){const v=!!e.target.closest('#expAll');tripList().forEach(t=>setOpen(t.id,v));setOpen('_none',v);return renderTable()}
+ if(e.target.closest('#colPast')){OPEN={};try{localStorage.removeItem('tp-open')}catch(x){}return renderTable()}const r=e.target.closest('tr[data-id]');if(r)return openItem(r.dataset.id);const nt=e.target.closest('[data-nt]');if(nt)return openItem(null,{tripId:nt.dataset.nt});const et=e.target.closest('[data-et]');if(et)tripForm(et.dataset.et)};
+document.querySelector('.modebar').onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;S.mapMode=b.dataset.m;S.country=null;renderMap()};
+$('#side').onclick=e=>{const tr=e.target.closest('[data-trip]');if(tr&&S.trips[tr.dataset.trip]){S.trip=tr.dataset.trip;render();return}const c=e.target.closest('[data-c]');if(c){S.country=c.dataset.c;renderMap();return}const s=e.target.closest('[data-id]');if(s)openItem(s.dataset.id)};
+$('#worldBtn').onclick=()=>{S.country=null;renderMap()};
+$('#zin').onclick=()=>d3.select('#map').transition().call(zoom.scaleBy,1.6);
+$('#zout').onclick=()=>d3.select('#map').transition().call(zoom.scaleBy,1/1.6);
+$('#pickCancel').onclick=()=>{const p=S.pick;S.pick=null;$('#pickMsg').hidden=true;openItem(p.id,p.draft)};
+$('#v-calendar').onclick=e=>{
+ if(e.target.closest('#cp')){S.month=new Date(S.month.getFullYear(),S.month.getMonth()-1,1);return renderCal()}
+ if(e.target.closest('#cn')){S.month=new Date(S.month.getFullYear(),S.month.getMonth()+1,1);return renderCal()}
+ if(e.target.closest('#ct')){S.month=new Date(now.getFullYear(),now.getMonth(),1);return renderCal()}
+ const ev=e.target.closest('[data-id]');if(ev)return openItem(ev.dataset.id);
+ const mo=e.target.closest('[data-more]');if(mo){S.q='';S.view='table';location.hash='table';return render()}
+ const d=e.target.closest('[data-day]');if(d)openItem(null,{start:d.dataset.day});
+};
+function route(){const h=location.hash.slice(1);S.view=['table','map','calendar'].includes(h)?h:'table';render()}
+window.addEventListener('hashchange',route);
+const ro=new ResizeObserver(()=>{if(S.view==='map'&&!S.pick)renderMap()});ro.observe($('#map'));
+loadCities();
+route();boot();
+}
+</script>
+</body>
+</html>
