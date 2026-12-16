@@ -490,7 +490,7 @@ function openItem(id,preset={}){
  <div class="f"><label for="f-trip">Trip</label><select id="f-trip"><option value="">No trip</option>${ts.map(t=>`<option value="${esc(t.id)}"${t.id===it.tripId?' selected':''}>${esc(t.name)}</option>`).join('')}</select></div>
  <div class="two"><div class="f"><label for="f-start">Date</label><input type="date" id="f-start" value="${esc(it.start||'')}"></div><div class="f"><label for="f-end">End date</label><input type="date" id="f-end" value="${esc(it.end||'')}"></div></div>
  <div class="two"><div class="f"><label for="f-time">Time</label><input id="f-time" placeholder="1:00 PM" value="${esc(it.time||'')}"></div><div class="f"><label for="f-cost">Cost ($)</label><input id="f-cost" inputmode="decimal" value="${esc(it.cost||'')}"></div></div>
- <div class="f"><label for="f-place">Place or address</label><input id="f-place" placeholder="Louvre, Rosen Shingle Creek…" value="${esc(it.place||'')}"></div>
+ <div class="f"><label for="f-place">Place or address</label><input id="f-place" placeholder="Museum, hotel or address" value="${esc(it.place||'')}"></div>
  <div class="f ac"><label for="f-city">City (puts it on the map)</label><input id="f-city" autocomplete="off" placeholder="Start typing a city" value="${esc(it.city?it.city+(it.country?', '+cname(it.country):''):'')}"><div class="acl" id="acl" hidden></div></div>
  <div class="geo" id="geo"></div>
  <div class="f" style="margin-top:12px"><label for="f-url">Link</label><input id="f-url" type="url" placeholder="https://" value="${esc(it.url||'')}"></div>
