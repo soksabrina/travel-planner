@@ -47,7 +47,7 @@ main{max-width:1400px;margin:auto;padding:14px 20px 40px}
   <h1>Travel planner</h1>
   <select id="tripSel" aria-label="Trip"></select>
   <input id="q" type="search" placeholder="Search" aria-label="Search" style="max-width:200px">
-  <button class="hg" id="impBtn">Import</button><button class="hg" id="bkBtn" hidden>Back up</button>
+  <button class="hg" id="impBtn">Import</button><button class="hg" id="bkBtn" hidden>Export</button>
   <button class="hg" id="tripBtn">New trip</button>
   <button class="hb" id="addBtn">New item</button>
  </div>
@@ -68,6 +68,10 @@ main{max-width:1400px;margin:auto;padding:14px 20px 40px}
 .thead h2{cursor:pointer}
 .trip.shut{margin:0}.trip.shut .thead{border-bottom-width:1px;border-color:var(--line);padding:6px 0}.trip.shut .thead h2{font-size:16px;font-weight:500}
 .divider{font-size:15px;font-family:Inter,system-ui,sans-serif;color:var(--mute);margin:34px 0 4px;font-weight:600}
+.dayrow{cursor:default}.dayrow:hover{background:none}
+.dayrow td{padding:18px 10px 6px;font-size:13px;font-weight:600;color:var(--ink);border-bottom:1px solid var(--border)}
+.dayrow span{color:var(--mute);font-weight:400;margin-left:10px}
+@media(max-width:700px){.stack tr.dayrow{padding-block:14px 4px}.stack tr.dayrow td{padding-inline-start:0}.stack tr.dayrow td::before{content:none}}
 .tdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:10px;vertical-align:2px}
 .tnote{color:var(--mute);font-size:14px;margin:8px 0 0;max-width:80ch}
 .thead button{margin-left:auto;min-height:34px;padding:4px 10px;font-size:14px}
@@ -203,7 +207,10 @@ const S={mapMode:'been',trips:{},items:{},view:'table',trip:'all',q:'',types:new
 let db=null,local=false;
 
 /* ---------- storage ---------- */
-function saveLocal(){try{localStorage.setItem('tp-data',JSON.stringify({trips:S.trips,items:S.items}))}catch(e){}}
+let META={};try{META=JSON.parse(localStorage.getItem('tp-meta')||'{}')}catch(e){}
+const saveMeta=()=>{try{localStorage.setItem('tp-meta',JSON.stringify(META))}catch(e){}};
+function saveLocal(){try{localStorage.setItem('tp-data',JSON.stringify({trips:S.trips,items:S.items}))}catch(e){};if(!META.dirty){META.dirty=true;saveMeta()}}
+function useFile(f){S.trips=f.trips||{};S.items=f.items||{};META={base:f.savedAt||'v0',dirty:false};saveMeta();try{localStorage.setItem('tp-data',JSON.stringify({trips:S.trips,items:S.items}))}catch(e){}}
 async function put(col,id,data){
  S[col][id]=data;render();
  if(db){try{await db.doc(col+'/'+id).set(data)}catch(e){toast('Could not save: '+(e.message||e))}}else saveLocal();
@@ -212,13 +219,24 @@ async function del(col,id){
  delete S[col][id];render();
  if(db){try{await db.doc(col+'/'+id).delete()}catch(e){toast('Could not delete')}}else saveLocal();
 }
+function conflict(f){
+ const t=$('#toast');t.innerHTML='A newer data.json is on the site, but this device has changes that aren\u2019t in it. <button id="cfUse">Use site version</button><button id="cfKeep">Keep mine</button>';t.hidden=false;clearTimeout(tt);
+ $('#cfUse').onclick=()=>{useFile(f);t.hidden=true;render()};
+ $('#cfKeep').onclick=()=>{META.base=f.savedAt||'v0';saveMeta();t.hidden=true};
+}
 function setStatus(t){const el=$('#status');if(el)el.textContent=t}
 async function boot(){
  const timer=setTimeout(()=>{if(!S.loaded){$('#v-table').innerHTML='<div class="empty"><h2>Still loading</h2>Your trips are taking a while to load. Check your connection.</div>'}},10000);
  try{db=await claude.use('db')}catch(e){db=null}
  if(!db){local=true;let d=null;try{d=JSON.parse(localStorage.getItem('tp-data')||'null')}catch(e){}
-  if(!d){try{d=window.SEED_DATA||await (await fetch('data.json')).json();localStorage.setItem('tp-data',JSON.stringify(d))}catch(e){d={}}}
+  let f=null;try{const r=await fetch('data.json',{cache:'no-store'});if(r.ok)f=await r.json()}catch(e){}
+  if(!f&&window.SEED_DATA)f=window.SEED_DATA;
+  if(!d){if(f)useFile(f);d=f||{}}
   S.trips=d.trips||{};S.items=d.items||{};
+  if(f&&d!==f&&(f.savedAt||'v0')!==META.base){
+   if(!META.dirty){useFile(f);setTimeout(()=>toast('Loaded the latest data.json'),300)}
+   else setTimeout(()=>conflict(f),300);
+  }
   clearTimeout(timer);S.loaded=true;initMonth();render();$('#bkBtn').hidden=false;return}
  let got={trips:false,items:false};
  for(const col of ['trips','items']){
@@ -270,16 +288,19 @@ function renderHeader(){
  if(!GROUPS.includes(S.trip)&&!S.trips[S.trip])S.trip='all';
  $('#tripSel').innerHTML=['all','upcoming','past'].map(v=>`<option value="${v}"${S.trip===v?' selected':''}>${{all:'All trips',upcoming:'Upcoming trips',past:'Past trips'}[v]}</option>`).join('')+ts.map(t=>`<option value="${esc(t.id)}"${t.id===S.trip?' selected':''}>${esc(t.name)}</option>`).join('');
  $('#types').innerHTML=Object.entries(TYPES).map(([k,[n,c]])=>`<button class="chip${S.types.has(k)?'':' off'}" data-t="${k}" aria-pressed="${S.types.has(k)}"><i style="background:${c}"></i>${n}</button>`).join('')+'<span id="status"></span>';
- if(local)setStatus('Saved on this device. Use Back up to keep a copy.');
+ if(local)setStatus(META.dirty?'Changes saved on this device. Export to update GitHub.':'In sync with the site\u2019s data.json');
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===S.view));
  ['table','map','calendar'].forEach(v=>$('#v-'+v).hidden=v!==S.view);
 }
 
 /* ---------- table ---------- */
-function rowHTML(i){
+const dayHead=(d,t)=>{if(!d)return'<tr class="dayrow"><td colspan="6">No date yet</td></tr>';const n=t&&t.start?Math.round((toD(d)-toD(t.start))/864e5)+1:0;
+ return `<tr class="dayrow"><td colspan="6">${esc(toD(d).toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'}))}${n>0?`<span>Day ${n}</span>`:''}</td></tr>`};
+function dayRows(list,t){let out='',cur=null;for(const i of list){const d=i.start||'';if(d!==cur){cur=d;out+=dayHead(d,t)}out+=rowHTML(i,true)}return out}
+function rowHTML(i,byDay){
  const [tn,tc]=TYPES[i.type]||TYPES.other;
  const place=[i.place,i.city&&i.city!==i.place?i.city:'',cname(i.country)].filter(Boolean).join(', ');
- return `<tr data-id="${esc(i.id)}"><td class="nm">${esc(i.title||'Untitled')}</td><td><span class="tag"><i style="background:${tc}"></i>${tn}</span></td><td>${esc(range(i.start,i.end))}${i.time?' · '+esc(i.time):''}</td><td>${esc(place)}${i.lat==null&&place?' <span class="nogeo">not on map</span>':''}</td><td>${i.status?`<span class="tag st-${esc(i.status)}">${esc(i.status)}</span>`:''}</td><td>${i.cost?'$'+Number(i.cost).toLocaleString():''}</td></tr>`;
+ return `<tr data-id="${esc(i.id)}"><td class="nm">${esc(i.title||'Untitled')}</td><td><span class="tag"><i style="background:${tc}"></i>${tn}</span></td><td>${byDay?esc([i.time,i.end&&i.end!==i.start?'until '+fmt(i.end):''].filter(Boolean).join(' · ')):esc(range(i.start,i.end))+(i.time?' · '+esc(i.time):'')}</td><td>${esc(place)}${i.lat==null&&place?' <span class="nogeo">not on map</span>':''}</td><td>${i.status?`<span class="tag st-${esc(i.status)}">${esc(i.status)}</span>`:''}</td><td>${i.cost?'$'+Number(i.cost).toLocaleString():''}</td></tr>`;
 }
 function renderTable(){
  const el=$('#v-table');
@@ -293,7 +314,7 @@ function renderTable(){
   const cost=list.reduce((s,i)=>s+(+i.cost||0),0);
   const nights=t.start&&t.end?Math.round((toD(t.end)-toD(t.start))/864e5):0;
   return `<div class="trip${open?'':' shut'}"><div class="thead"><button class="tog" data-tog="${tid}" aria-expanded="${open}" aria-label="${open?'Collapse':'Expand'} ${esc(t.name)}"></button><h2 data-tog="${tid}"><i class="tdot" style="background:${esc(mc(t.color))}"></i>${esc(t.name)}</h2><span class="meta">${esc(range(t.start,t.end))}${t.start?', '+toD(t.start).getFullYear():''}${nights?' · '+nights+' nights':''} · ${list.length} items${cost?' · $'+cost.toLocaleString():''}</span>${/^https:\/\//.test(t.url||'')?`<a class="nl" href="${esc(t.url)}" target="_blank" rel="noopener">Open in Notion</a>`:''}${t.id?`<button data-et="${esc(t.id)}">Edit trip</button>`:''}</div><div class="tb"${open?'':' hidden'}>${t.notes?`<p class="tnote">${esc(t.notes)}</p>`:''}
-  <div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Type</th><th>Date</th><th>Place</th><th>Status</th><th>Cost</th></tr></thead><tbody>${list.map(rowHTML).join('')}</tbody></table></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Type</th><th>When</th><th>Place</th><th>Status</th><th>Cost</th></tr></thead><tbody>${dayRows(list,t)}</tbody></table></div>
   <button class="addrow" data-nt="${esc(t.id)}">+ New item</button></div></div>`};
  const pairs=l=>l.map(t=>[t,items.filter(i=>i.tripId===t.id)]);
  el.innerHTML=`<div class="tbar"><button id="expAll">Expand all</button><button id="colAll">Collapse all</button><button id="colPast">Focus on planning</button></div>`
@@ -576,7 +597,12 @@ $('#tripSel').onchange=e=>{S.trip=e.target.value;S.country=null;if(S.trips[S.tri
 $('#q').oninput=e=>{S.q=e.target.value;render()};
 $('#addBtn').onclick=()=>openItem(null);
 $('#tripBtn').onclick=()=>tripForm();
-$('#bkBtn').onclick=()=>{const b=new Blob([JSON.stringify({trips:S.trips,items:S.items},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='travel-planner-backup-'+TODAY+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+$('#bkBtn').onclick=async()=>{
+ const savedAt=new Date().toISOString();const txt=JSON.stringify({savedAt,trips:S.trips,items:S.items},null,1);
+ if(!local){try{const dl=await claude.use('downloads');if(!dl)throw 0;await dl.save({filename:'data.json',data:txt});toast('Saved data.json')}catch(e){toast('Download was not completed')}return}
+ const b=new Blob([txt],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='data.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+ META={base:savedAt,dirty:false};saveMeta();toast('Saved data.json. Upload it to GitHub to update the site.')};
+(async()=>{try{const dl=await claude.use('downloads');if(dl)$('#bkBtn').hidden=false}catch(e){}})();
 $('#impBtn').onclick=()=>{mapP.then(importForm)};
 $('#types').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;const k=b.dataset.t;S.types.has(k)?S.types.delete(k):S.types.add(k);render()};
 $('#v-table').onclick=e=>{
